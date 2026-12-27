@@ -46,6 +46,14 @@ class TestExtraction:
         for pat,c in ext._patterns:
             if pat.search(text):found.add(c)
         assert "kubernetes" in found;assert "docker" in found;assert "machine learning" in found
+    def _found(s,db,text):return{c for pat,c in SkillExtractor(db)._patterns if pat.search(text)}
+    def test_go_is_not_the_verb(s,tmp_db):
+        for t in ["Own our go-to-market plan","Go to market lead","We go fast","Go-to person","Go live with customers"]:assert "go" not in s._found(tmp_db,t),t
+        for t in ["Python, Go, Rust","Experience with Go or Java","Golang services","written in Go."]:assert "go" in s._found(tmp_db,t),t
+    def test_cpp_matches(s,tmp_db):
+        for t in ["C++ and Python","Modern C++.","(C++)"]:assert "c++" in s._found(tmp_db,t),t
+    def test_cv_is_a_resume(s,tmp_db):
+        assert "computer vision" not in s._found(tmp_db,"Send your CV to us");assert "computer vision" in s._found(tmp_db,"computer vision models")
     def test_requirements(s,tmp_db):
         ext=SkillExtractor(tmp_db);text="About us: Great.\nRequirements:\n- Python\n- Kubernetes\nNice to have:\n- Rust"
         req=ext._extract_req(ext._preprocess(text));assert "Python" in req

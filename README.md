@@ -2,11 +2,11 @@
 
 # 🧠 Skill Gap Detector
 
-**AI-powered labor market intelligence that scrapes real job postings, extracts skills with NLP, detects trends with statistical testing, and recommends learning paths for career growth.**
+**AI-powered labor market intelligence that scrapes real job postings, extracts skills with NLP, tests for trends, and shows which in-demand skills you are missing.**
 
 [![Python](https://img.shields.io/badge/Python-3.9+-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![Tests](https://img.shields.io/badge/Tests-33%2F33_passing-brightgreen?style=flat)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-36%2F36_passing-brightgreen?style=flat)](tests/)
 [![spaCy](https://img.shields.io/badge/spaCy-NLP-09A3D5?style=flat&logo=spacy&logoColor=white)](https://spacy.io)
 [![License](https://img.shields.io/badge/License-MIT-yellow?style=flat)](LICENSE)
 
@@ -28,8 +28,8 @@ Real job postings → NLP skill extraction → Statistical trend detection → C
 
 ### Key Features
 
-- **Real data pipeline** — Scrapes 3,000+ live job postings from Greenhouse, Lever, Remotive, and Hacker News APIs (no API keys needed)
-- **NLP skill extraction** — Rule-based taxonomy (120+ skills) + spaCy entity ruler, measured at ~92% precision / ~78% recall
+- **Real data pipeline** — Collected 3,702 job postings in its March 2026 run from the Greenhouse, Hacker News and Remotive APIs (no API keys needed; Lever is also supported)
+- **NLP skill extraction** — Rule-based taxonomy (65 skills, 200+ aliases) + spaCy entity ruler, measured at 96% precision / 93% recall on 50 short example postings
 - **Statistical trend detection** — Mann-Kendall non-parametric test + Sen's slope estimator, not just "is the line going up"
 - **Forecasting** — Facebook Prophet with linear fallback and 80% prediction intervals
 - **Gap analyzer** — Input your skills, get a readiness score and prioritized learning path with course recommendations
@@ -40,23 +40,13 @@ Real job postings → NLP skill extraction → Statistical trend detection → C
 
 ## 📸 Live Dashboard
 
-The frontend is a standalone React dashboard with a neural network background, glassmorphism UI, and real-time animations.
+**[heetgoti22-bit.github.io/skill-gap-detector](https://heetgoti22-bit.github.io/skill-gap-detector/)**
 
-**To view locally:**
-```bash
-open frontend/index.html
-```
+One HTML file with no build step. It shows how many postings ask for each skill, monthly counts, and a check of your own skills against them. It loads a saved snapshot of real pipeline output first, then switches to newer data from the API when there is any.
 
-### Dashboard Features
+It deliberately shows no growth percentages. The sources list only jobs that are still open, so older months are under-counted and growth looks far larger than it is.
 
-| Feature | Description |
-|---------|-------------|
-| **Industry overview** | 6 industries with animated bar charts, metric cards, AI-generated insights |
-| **Skill tables** | Expandable rows with sparklines, 12-month bar charts, salary data, tech tags |
-| **Emerging signals** | Pre-mainstream skills with confidence scores and time-to-mainstream estimates |
-| **Global leaderboard** | Top 10 fastest-growing skills across all industries with trend sparklines |
-| **Gap analyzer** | Add your skills → get readiness score, priority gaps, course recommendations |
-| **Neural network bg** | Live canvas with drifting nodes, pulse signals, and glow effects |
+**To view locally:** open `frontend/index.html` in a browser.
 
 ---
 
@@ -75,11 +65,11 @@ open frontend/index.html
 ┌─────────────────────────────────────────────────────────────┐
 │              SKILL EXTRACTION (rule-based, not custom NER)  │
 │                                                             │
-│  Layer 1: Taxonomy regex ────── 120+ skills, pre-compiled   │
+│  Layer 1: Taxonomy regex ────── 65 skills, pre-compiled     │
 │  Layer 2: spaCy entity ruler ── pattern matching variants   │
 │  Layer 3: BERTopic ──────────── novel cluster discovery     │
 │                                                             │
-│  Measured: ~92% precision, ~78% recall (50-posting eval)    │
+│  Measured: 96% precision, 93% recall (50-posting eval)      │
 └────────────────────────┬────────────────────────────────────┘
                          ▼
 ┌─────────────────────────────────────────────────────────────┐
@@ -104,7 +94,7 @@ open frontend/index.html
 │                    API + DASHBOARD                          │
 │                                                             │
 │  FastAPI ──── 8 endpoints + interactive docs at /docs       │
-│  React ────── Neural network UI with gap analyzer           │
+│  Dashboard ── Static page with a skill check                │
 │  SQLite ───── WAL mode, schema versioning, content dedup    │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -119,19 +109,9 @@ open frontend/index.html
 - Python 3.9+
 - ~2GB disk space for NLP models
 
-### One-command setup
-
-```bash
-chmod +x setup.sh && ./setup.sh
-```
-
-This installs everything — dependencies, spaCy model, project structure, all source files.
-
-### Or manual setup
-
 ```bash
 # Clone
-git clone https://github.com/YOUR_USERNAME/skill-gap-detector.git
+git clone https://github.com/heetgoti22-bit/skill-gap-detector.git
 cd skill-gap-detector
 
 # Environment
@@ -161,7 +141,7 @@ open frontend/index.html
 | `python pipeline.py trends` | Trend analysis + forecasting | 30-60s |
 | `python pipeline.py serve` | Start API server on :8000 | instant |
 | `python pipeline.py test` | Built-in unit tests (20 assertions) | < 1s |
-| `pytest tests/ -v` | Full test suite (33 tests) | ~2s |
+| `pytest tests/ -v` | Full test suite (36 tests) | ~2s |
 | `python eval_extraction.py` | Extraction quality evaluation (50 postings) | ~5s |
 | `make run` / `make serve` / `make test` | Makefile shortcuts | — |
 
@@ -216,7 +196,7 @@ This project is deliberately honest about what each component does and doesn't d
 
 | Component | What it IS | What it is NOT |
 |-----------|-----------|----------------|
-| Skill extraction | Rule-based taxonomy (120+ skills) + spaCy entity ruler | NOT a custom-trained NER model |
+| Skill extraction | Rule-based taxonomy (65 skills) + spaCy entity ruler | NOT a custom-trained NER model |
 | Trend detection | Mann-Kendall non-parametric test (p < 0.05) | NOT just "is the line going up" |
 | Growth estimation | Sen's slope (robust to outliers) | NOT simple first/last comparison |
 | Forecasting | Facebook Prophet with linear fallback | NOT ARIMA, NOT an ensemble |
@@ -232,19 +212,20 @@ This project is deliberately honest about what each component does and doesn't d
 | HN source | ~30% format deviation | Noisy company/title extraction |
 | Industry labels | Taxonomy-based keywords | Company-level nuance lost |
 | Seasonality | Not handled in trend detection | Jan/summer dips may be misread |
+| Open jobs only | Closed postings disappear from the sources | Older months are under-counted, so growth rates are inflated |
 | Scale | SQLite, single-machine | Designed for < 100k postings |
 
 ---
 
 ## 📊 Extraction Evaluation
 
-Quality is measured against 50 hand-labeled job postings. Run `python eval_extraction.py` to reproduce.
+Quality is measured against 50 short, hand-labeled example postings, so expect lower accuracy on full-length ones. Run `python eval_extraction.py` to reproduce.
 
 | Metric | Value | Interpretation |
 |--------|-------|----------------|
-| **Precision** | ~92% | When we extract a skill, it's correct ~92% of the time |
-| **Recall** | ~78% | We catch ~78% of skills a human annotator would find |
-| **F1 Score** | ~84% | Solid for a rule-based system |
+| **Precision** | 96.0% | When a skill is extracted, it is correct 96% of the time |
+| **Recall** | 93.2% | 93% of the labeled skills are found |
+| **F1 Score** | 94.6% | Solid for a rule-based system |
 
 **Common misses:** Skills not in the taxonomy (scikit-learn, GraphQL, PostgreSQL)
 **Common false positives:** Skills mentioned in passing context, not as requirements
@@ -253,7 +234,7 @@ Quality is measured against 50 hand-labeled job postings. Run `python eval_extra
 
 ## 🧪 Testing
 
-33 tests across 8 test classes:
+36 tests across 8 test classes:
 
 ```
 tests/
@@ -269,7 +250,7 @@ tests/
 
 ```bash
 $ pytest tests/ -v
-================================ 33 passed in 1.23s ================================
+================================ 36 passed ================================
 ```
 
 ---
@@ -280,14 +261,13 @@ $ pytest tests/ -v
 skill-gap-detector/
 ├── pipeline.py              # Full ML pipeline (ingestion → API)
 ├── eval_extraction.py       # 50-posting quality evaluation
-├── setup.sh                 # One-command project setup
 ├── requirements.txt         # Python dependencies
 ├── Makefile                 # Convenience commands
 ├── frontend/
-│   └── index.html           # Standalone React dashboard
+│   └── index.html           # Static dashboard
 ├── tests/
 │   ├── __init__.py
-│   └── test_pipeline.py     # 33 tests across 8 classes
+│   └── test_pipeline.py     # 36 tests across 8 classes
 └── data/
     ├── skillgap.db          # SQLite database (auto-created)
     ├── output/
@@ -309,8 +289,8 @@ skill-gap-detector/
 | Forecasting | Prophet | Time-series forecasting with uncertainty |
 | Storage | SQLite (WAL mode) | Simple, zero-config, schema-versioned |
 | API | FastAPI, Pydantic, uvicorn | Auto-docs, validation, rate limiting |
-| Frontend | React, HTML Canvas | Neural network background, glassmorphism UI |
-| Testing | pytest, pytest-asyncio | 33 tests including API integration |
+| Frontend | HTML, CSS, JavaScript | One static page, no build step |
+| Testing | pytest, pytest-asyncio | 36 tests including API integration |
 
 ---
 
@@ -323,7 +303,7 @@ skill-gap-detector/
 - [ ] Collaborative filtering for recommendations
 - [ ] PostgreSQL + Alembic for production scale
 - [ ] Docker containerization
-- [ ] CI/CD with GitHub Actions
+- [x] CI with GitHub Actions
 
 ---
 

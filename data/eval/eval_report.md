@@ -1,8 +1,8 @@
-# Extraction Eval — 2026-03-15
+# Extraction Eval — 2026-12-27
 
 | Metric | Value |
 |--------|-------|
-| Precision | 95.9% |
-| Recall | 92.2% |
-| F1 | 94.0% |
+| Precision | 96.0% |
+| Recall | 93.2% |
+| F1 | 94.6% |
 | Postings | 50 |

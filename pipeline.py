@@ -124,7 +124,7 @@ class Database:
 
 TAXONOMY={
     "machine learning":(["ml","machine-learning"],"AI/ML"),"deep learning":(["dl","deep-learning","neural networks"],"AI/ML"),
-    "natural language processing":(["nlp","text mining","text analytics"],"AI/ML"),"computer vision":(["cv","image recognition","object detection"],"AI/ML"),
+    "natural language processing":(["nlp","text mining","text analytics"],"AI/ML"),"computer vision":(["image recognition","object detection"],"AI/ML"),
     "mlops":(["ml ops","ml engineering","mlflow","kubeflow"],"AI/ML"),"llm fine-tuning":(["fine-tuning","rlhf","peft","lora","qlora","dpo"],"AI/ML"),
     "rag systems":(["retrieval augmented generation","rag"],"AI/ML"),"vector databases":(["pinecone","weaviate","qdrant","milvus","chroma","pgvector"],"AI/ML"),
     "ai safety":(["ai alignment","responsible ai","ai ethics"],"AI/ML"),"ai agent frameworks":(["langchain","langgraph","autogen","crewai"],"AI/ML"),
@@ -271,11 +271,15 @@ class Ingester:
 
 class SkillExtractor:
     def __init__(s,db):s.db=db;s._nlp=None;s._patterns=s._compile()
+    # "Go" is also an everyday word, so it only counts when capitalised and not part of a phrase like "Go-to-market".
+    SPECIAL={"go":re.compile(r"(?<![\w-])Go(?![\w-]|\s+(?:to|live|beyond|above|ahead|through|further|the|for|and\s+(?:see|check|find))\b)")}
     def _compile(s):
         patterns=[]
         for alias,canonical in ALIAS_MAP.items():
+            if alias in s.SPECIAL:patterns.append((s.SPECIAL[alias],canonical));continue
             escaped=re.escape(alias).replace(r"\ ",r"[\s\-_]")
-            try:patterns.append((re.compile(r'\b'+escaped+r'\b',re.IGNORECASE),canonical))
+            # Lookarounds instead of \b, which can never match after a symbol, as in "C++".
+            try:patterns.append((re.compile(r'(?<!\w)'+escaped+r'(?!\w)',re.IGNORECASE),canonical))
             except re.error:continue
         patterns.sort(key=lambda x:len(x[0].pattern),reverse=True);return patterns
     @property
@@ -310,7 +314,7 @@ class SkillExtractor:
                         for ent in doc.ents:
                             if ent.label_=="TECH_SKILL":
                                 c=ALIAS_MAP.get(ent.text.lower())
-                                if c and c not in seen:skills.append({"skill":c,"method":"entity_ruler","confidence":0.9});seen.add(c);stats["entity_ruler"]+=1
+                                if c and c not in seen and ent.text.lower() not in s.SPECIAL:skills.append({"skill":c,"method":"entity_ruler","confidence":0.9});seen.add(c);stats["entity_ruler"]+=1
                     except:pass
                 if skills:s.db.insert_skills(p["id"],skills);total+=len(skills)
             if(i+batch_size)%500==0 or i+batch_size>=len(postings):log.info(f"  {min(i+batch_size,len(postings))}/{len(postings)} processed")
@@ -426,7 +430,7 @@ class TrendAnalyzer:
             extraction_methods={dict(r)["extraction_method"]:dict(r)["count"] for r in c.execute("SELECT extraction_method,COUNT(*) as count FROM posting_skills GROUP BY extraction_method").fetchall()}
         output={"generated_at":datetime.now().isoformat(),"stats":s.db.stats(),"source_stats":source_stats,"extraction_methods":extraction_methods,"industries":dict(by_ind),
             "methodology":{"trend_test":"Mann-Kendall (non-parametric, alpha=0.05)","growth_rate":"Quarter-averaged YoY","slope_estimator":"Sen's slope","forecast":"Prophet with linear fallback (NOT ARIMA)","skill_extraction":"Rule-based taxonomy + spaCy entity ruler (NOT custom NER)","novel_discovery":"BERTopic (uses HDBSCAN internally)"},
-            "caveats":["Skill extraction is rule-based (~92% precision, ~78% recall on 50-posting eval)","Salary data available for ~40% of postings","Trend classification requires both magnitude (>15%) AND significance (p<0.05)","Forecasts use Prophet with linear fallback — accuracy degrades beyond 3 months","Source mix biased toward tech startups using Greenhouse/Lever ATS","HN data noisy (~30% format deviation)","Recommendations are heuristic, not a learned model"]}
+            "caveats":["Skill extraction is rule-based; see data/eval/eval_report.md for its accuracy on 50 short example postings","Salary data available for ~40% of postings","Trend classification requires both magnitude (>15%) AND significance (p<0.05)","Forecasts use Prophet with linear fallback — accuracy degrades beyond 3 months","Source mix biased toward tech startups using Greenhouse/Lever ATS","HN data noisy (~30% format deviation)","Recommendations are heuristic, not a learned model"]}
         out_path=Path(CFG.output_dir)/"dashboard_data.json"
         with open(out_path,"w") as f:json.dump(output,f,indent=2,default=str)
         log.info(f"Exported to {out_path}")
@@ -498,7 +502,7 @@ def create_api():
         with db.conn() as c:return{"topics":[dict(r) for r in c.execute("SELECT * FROM novel_topics ORDER BY doc_count DESC LIMIT 20").fetchall()]}
     @app.get("/api/v1/methodology")
     async def methodology():
-        return{"skill_extraction":{"method":"Rule-based taxonomy + spaCy entity ruler","is_not":"Custom trained NER","precision":"~92%","recall":"~78%"},"trend_detection":{"test":"Mann-Kendall (non-parametric)","slope":"Sen's slope","classification":"Requires magnitude >15% AND p<0.05"},"forecasting":{"primary":"Prophet","fallback":"Linear","is_not":"ARIMA or ensemble"},"recommendations":{"method":"Heuristic: 0.4*growth + 0.35*demand + 0.25*salary","is_not":"Learned model"},"known_limitations":["SQLite single writer <100k postings","No auth on API","Salary extraction ~40% coverage","Taxonomy-based industry classification","No seasonality handling","Manually curated prerequisites"]}
+        return{"skill_extraction":{"method":"Rule-based taxonomy + spaCy entity ruler","is_not":"Custom trained NER","evaluation":"See data/eval/eval_report.md"},"trend_detection":{"test":"Mann-Kendall (non-parametric)","slope":"Sen's slope","classification":"Requires magnitude >15% AND p<0.05"},"forecasting":{"primary":"Prophet","fallback":"Linear","is_not":"ARIMA or ensemble"},"recommendations":{"method":"Heuristic: 0.4*growth + 0.35*demand + 0.25*salary","is_not":"Learned model"},"known_limitations":["SQLite single writer <100k postings","No auth on API","Salary extraction ~40% coverage","Taxonomy-based industry classification","No seasonality handling","Sources list only jobs that are still open, so older months are under-counted and growth rates are inflated","Manually curated prerequisites"]}
     return app
 
 def run_tests():
