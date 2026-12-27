@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Gap Detector</title>
+<meta name="description" content="Which skills real job postings ask for, and which of them you already have.">
+<style>
+:root{--bg:#0b0d1a;--panel:#14172a;--line:#2a2f4d;--text:#eceefb;--muted:#a3a8c9;--accent:#8f86ff;--track:#1f2340;--have:#5fd3b3}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;padding:0 20px 64px}
+main{max-width:860px;margin:0 auto}
+header{padding:48px 0 28px}
+h1{font-size:clamp(28px,5vw,40px);line-height:1.15;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:21px;margin:44px 0 4px}
+p{max-width:66ch}.muted{color:var(--muted)}header p{margin-top:12px;font-size:18px}
+#status{margin-top:14px;font-size:14px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+button{font:inherit;font-size:14px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#0b0d1a;font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
+summary{display:grid;grid-template-columns:190px 1fr 56px 86px;gap:14px;align-items:center;padding:12px 4px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary:hover{background:var(--panel)}
+.track{height:12px;background:var(--track);border-radius:3px}.fill{height:100%;background:var(--accent);border-radius:3px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.head{display:grid;grid-template-columns:190px 1fr 56px 86px;gap:14px;padding:8px 4px;font-size:13px;color:var(--muted)}
+.more{padding:4px 4px 18px;font-size:15px}.months{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px}.months b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+form{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+input{font:inherit;flex:1;min-width:220px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+input::placeholder{color:var(--muted)}form button{border-radius:8px;background:var(--accent);border-color:var(--accent);color:#0b0d1a;font-weight:600;font-size:16px;padding:10px 18px}
+#result{margin-top:18px}#result ul{padding-left:20px;margin-top:6px}#result h3{font-size:16px;margin-top:16px}.have{color:var(--have)}
+.notes{padding-left:20px;margin-top:10px;color:var(--muted)}.notes li{margin:6px 0;max-width:66ch}
+footer{margin-top:44px;font-size:14px;color:var(--muted)}a{color:var(--accent)}
+@media(max-width:600px){summary,.head{grid-template-columns:1fr 48px 74px;gap:6px 10px}summary .track{grid-column:1/-1;grid-row:2}.head span:nth-child(2){display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>What job postings actually ask for</h1>
+  <p class="muted"><span id="intro"></span> Compare the skills they mention with the ones you have.</p>
+  <div id="status" role="status"></div>
+</header>
+
+<section aria-labelledby="h-skills">
+  <h2 id="h-skills">Most requested skills</h2>
+  <p class="muted">Postings that mention each skill in the latest three months of data. Open a row for the monthly counts.</p>
+  <div class="chips" id="filters" role="group" aria-label="Filter by area"></div>
+  <div class="head" aria-hidden="true"><span>Skill</span><span></span><span class="num">Jobs</span><span class="num">Avg pay</span></div>
+  <div id="list"></div>
+</section>
+
+<section aria-labelledby="h-gap">
+  <h2 id="h-gap">Check your own skills</h2>
+  <p class="muted">List what you know, separated by commas.</p>
+  <form id="gap"><input id="mine" aria-label="Your skills" placeholder="python, react, sql" autocomplete="off"><button>Compare</button></form>
+  <div id="result" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="h-method">
+  <h2 id="h-method">How to read this</h2>
+  <ul class="notes">
+    <li>Postings come from the public Greenhouse, Hacker News and Remotive feeds, so they lean toward tech startups.</li>
+    <li>Skills are found by matching a fixed list of terms, not by a trained model. Skills outside that list don't appear.</li>
+    <li>There are no growth figures on purpose. The feeds list only jobs that are still open, so older months look emptier than they were.</li>
+    <li>Average pay uses only the postings that state a salary.</li>
+    <li id="excluded">Go and computer vision are left out of this snapshot. An earlier version counted the word "go" and the abbreviation "CV" by mistake.</li>
+  </ul>
+</section>
+<footer>Built by <a href="https://github.com/heetgoti22-bit">Heet Goti</a> · <a href="https://github.com/heetgoti22-bit/skill-gap-detector">Code</a> · <a href="https://skill-gap-detector.onrender.com/docs">API docs</a></footer>
+</main>
+<script>
+const API = 'https://skill-gap-detector.onrender.com/api/v1';
+// Real output of the pipeline, saved so the page works while the free API server is asleep.
+const SNAPSHOT = {
+  updated: '2026-03-15', postings: 3702,
+  skills: [
+    {skill:'python',industry:'Languages',jobs:428,pay:226250,tags:['python3'],months:{'2025-11':1,'2025-12':2,'2026-01':60,'2026-02':151,'2026-03':217}},
+    {skill:'machine learning',industry:'AI/ML',jobs:311,pay:201548,tags:['ml','machine-learning'],months:{'2025-11':1,'2025-12':1,'2026-01':49,'2026-02':81,'2026-03':181}},
+    {skill:'react',industry:'Frontend',jobs:276,pay:220092,tags:['reactjs','react.js'],months:{'2025-12':1,'2026-01':67,'2026-02':98,'2026-03':111}},
+    {skill:'java',industry:'Languages',jobs:120,pay:0,tags:['spring boot'],months:{'2025-12':2,'2026-01':14,'2026-02':31,'2026-03':75}},
+    {skill:'generative ai',industry:'AI/ML',jobs:85,pay:259250,tags:['genai','gen ai','diffusion model'],months:{'2025-12':1,'2026-01':9,'2026-02':28,'2026-03':48}},
+    {skill:'llm fine-tuning',industry:'AI/ML',jobs:29,pay:175625,tags:['fine-tuning','rlhf','peft','lora','qlora'],months:{'2025-12':1,'2026-01':3,'2026-02':10,'2026-03':16}},
+    {skill:'prompt engineering',industry:'AI/ML',jobs:26,pay:205750,tags:['prompt design','prompt optimization'],months:{'2025-12':1,'2026-01':2,'2026-02':6,'2026-03':18}},
+    {skill:'natural language processing',industry:'AI/ML',jobs:25,pay:145000,tags:['nlp','text mining','text analytics'],months:{'2025-12':1,'2026-01':6,'2026-02':6,'2026-03':13}},
+    {skill:'deep learning',industry:'AI/ML',jobs:23,pay:0,tags:['dl','deep-learning','neural networks'],months:{'2025-12':1,'2026-01':3,'2026-02':7,'2026-03':13}},
+    {skill:'snowflake',industry:'Data',jobs:22,pay:225000,tags:['snowflake db'],months:{'2025-11':1,'2025-12':0,'2026-01':3,'2026-02':11,'2026-03':8}}
+  ]
+};
+const NAMES = {'llm fine-tuning':'LLM fine-tuning','generative ai':'Generative AI','ci/cd':'CI/CD','aws':'AWS','gcp':'GCP','mlops':'MLOps','typescript':'TypeScript','next.js':'Next.js','dbt':'dbt','rag systems':'RAG systems','ai agent frameworks':'AI agent frameworks','natural language processing':'Natural language processing'};
+const $ = (id) => document.getElementById(id);
+const label = (s) => NAMES[s] || s[0].toUpperCase() + s.slice(1);
+const pay = (n) => n ? '$' + Math.round(n / 1000) + 'k' : 'Not listed';
+const date = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+const month = (m) => new Date(m + '-15T12:00:00').toLocaleDateString('en-US', {month: 'short', year: 'numeric'});
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+let data = SNAPSHOT, area = 'All';
+
+function renderList() {
+  const areas = ['All', ...new Set(data.skills.map((s) => s.industry))];
+  if (!areas.includes(area)) area = 'All';
+  $('filters').replaceChildren(...areas.map((a) => { const b = el('button', {type: 'button', textContent: a, onclick: () => { area = a; renderList(); }}); b.setAttribute('aria-pressed', a === area); return b; }));
+  const max = Math.max(...data.skills.map((s) => s.jobs));
+  $('list').replaceChildren(...data.skills.filter((s) => area === 'All' || s.industry === area).map((s) => {
+    const fill = el('div', {className: 'fill'}); fill.style.width = Math.max(1, s.jobs / max * 100) + '%';
+    return el('details', {},
+      el('summary', {}, el('span', {textContent: label(s.skill)}), el('div', {className: 'track'}, fill), el('span', {className: 'num', textContent: s.jobs.toLocaleString()}), el('span', {className: 'num muted', textContent: pay(s.pay)})),
+      el('div', {className: 'more'}, el('div', {className: 'muted', textContent: 'Also counted as: ' + s.tags.join(', ')}),
+        el('div', {className: 'months'}, ...Object.entries(s.months).slice(-6).map(([m, n]) => el('div', {}, el('b', {textContent: n}), el('span', {className: 'muted', textContent: month(m)}))))));
+  }));
+}
+function renderStatus(live) {
+  $('intro').textContent = `${data.postings.toLocaleString()} real postings, read by a Python pipeline.`;
+  $('status').textContent = (live ? 'Live from the API. ' : 'Saved snapshot. ') + `Data collected ${date(data.updated)}.`;
+  $('excluded').hidden = live;
+}
+$('gap').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const mine = $('mine').value.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
+  if (!mine.length) { $('result').replaceChildren(el('p', {textContent: 'Type at least one skill, for example python.'})); return; }
+  const has = (s) => mine.some((m) => m === s.skill || s.tags.includes(m));
+  const have = data.skills.filter(has), gaps = data.skills.filter((s) => !has(s)).slice(0, 5);
+  const list = (a) => el('ul', {}, ...a.map((s) => el('li', {textContent: `${label(s.skill)}: ${s.jobs.toLocaleString()} jobs`})));
+  const known = new Set(have.flatMap((s) => [s.skill, ...s.tags])), other = mine.filter((m) => !known.has(m));
+  const out = [el('p', {}, el('strong', {textContent: `You have ${have.length} of the ${data.skills.length} skills tracked here.`}))];
+  if (have.length) out.push(el('h3', {className: 'have', textContent: 'You already have'}), list(have));
+  if (gaps.length) out.push(el('h3', {textContent: 'Most requested that you did not list'}), list(gaps));
+  if (other.length) out.push(el('p', {className: 'muted', style: 'margin-top:14px', textContent: `Not in this data, so not compared: ${other.join(', ')}.`}));
+  $('result').replaceChildren(...out);
+});
+async function refresh() {
+  try {
+    const get = async (p) => { const r = await fetch(API + p, {signal: AbortSignal.timeout(90000)}); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const [t, h] = await Promise.all([get('/trends?limit=100'), get('/health')]);
+    const updated = (t.trends[0]?.updated_at || '').slice(0, 10);
+    if (updated <= SNAPSHOT.updated) return; // same run as the snapshot, which has the known miscounts removed
+    data = {updated, postings: h.db.postings, skills: t.trends.map((s) => ({skill: s.skill, industry: s.industry, jobs: s.current_demand, pay: s.avg_salary, tags: s.tags || [], months: s.monthly_counts || {}})).sort((a, b) => b.jobs - a.jobs)};
+    renderList(); renderStatus(true);
+  } catch { /* the API is asleep or down: keep the snapshot */ }
+}
+renderList(); renderStatus(false); refresh();
+</script>
+</body>
+</html>
